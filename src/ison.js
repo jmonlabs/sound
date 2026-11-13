@@ -618,11 +618,29 @@ class IsonInstrument {
       (this.taken ??= new Set()).add(controller);
       for (const node of this.nodes) for (const voice of node.voices ?? []) if (voice?.own) delete voice.own[controller];
     }
-    // A control that turns a mode's level: the level follows, 0 to 1.
     for (const control of Object.values(this.ison.controls ?? {})) {
-      if (control?.cc !== controller || !control.mode) continue;
-      const level = this.levels?.[control.mode];
+      if (control?.cc !== controller) continue;
       const at = time === undefined ? this.Tone.now() : this.Tone.Time(time).toSeconds();
+      // A control that turns a parameter of a Tone synth source
+      // (`param: "modulationIndex"`): 0 to 1 becomes its `range`.
+      if (typeof control.param === "string") {
+        const [low, high] = Array.isArray(control.range) && control.range.length === 2 ? control.range : [0, 1];
+        const amount = low + Math.max(0, Math.min(1, value)) * (high - low);
+        const nodes = control.mode ? [this.byMode[control.mode]].filter(Boolean) : this.nodes;
+        for (const node of nodes) {
+          const param = node[control.param];
+          if (typeof param?.linearRampToValueAtTime === "function") {
+            param.cancelScheduledValues?.(at);
+            param.linearRampToValueAtTime(amount, at + 0.05);
+          } else if (typeof node.set === "function") {
+            node.set({ [control.param]: amount });
+          }
+        }
+        continue;
+      }
+      // A control that turns a mode's level: the level follows, 0 to 1.
+      if (!control.mode) continue;
+      const level = this.levels?.[control.mode];
       if (level?.gain?.linearRampToValueAtTime) level.gain.linearRampToValueAtTime(value, at + 0.05);
       else if (level?.gain) level.gain.value = value;
     }

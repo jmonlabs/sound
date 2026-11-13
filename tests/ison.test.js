@@ -391,3 +391,16 @@ test("an array of instruments plays them together, and a release ends them all",
   node.triggerRelease("D4", 2);
   for (const part of node.parts) assert.deepEqual(part.nodes[0].played, [["on", "D4", 1, 0.5], ["off", 2]]);
 });
+
+test("a control may turn a parameter of a Tone synth source, within its range", () => {
+  const Tone = fakeTone();
+  const ramps = [];
+  class FMSynth extends Tone.Monophonic {
+    constructor(o) { super(o); this.modulationIndex = { linearRampToValueAtTime: (v, t) => ramps.push([Math.round(v * 10) / 10, t]), cancelScheduledValues() {} }; }
+  }
+  Tone.FMSynth = FMSynth;
+  const ghost = { format: "ison", version: "1.0", name: "g", sources: { fm: { type: "FMSynth" } }, controls: { metal: { cc: 26, param: "modulationIndex", range: [2, 30] } } };
+  const { node } = sound.create(ghost, Tone);
+  node.controllerChange(26, 0.5, 1);
+  assert.deepEqual(ramps, [[16, 1.05]]);
+});
