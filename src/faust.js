@@ -288,7 +288,8 @@ class FaustInstrument {
     const at = this.timeOf(time);
     for (const note of [].concat(notes)) {
       const voice = this.poly ? pickVoice(this.voices) : this.voices[0];
-      voice.play(this.frequencyOf(note), velocity, at, !this.poly && at < voice.end);
+      voice.hz = this.frequencyOf(note);
+      voice.play(voice.hz * 2 ** ((this.bendCents ?? 0) / 1200), velocity, at, !this.poly && at < voice.end);
       voice.key = this.keyOf(note);
       voice.start = at;
       voice.end = at + seconds;
@@ -322,10 +323,30 @@ class FaustInstrument {
     for (const node of this.nodes) node.ctrlChange(0, controller, midiValue, this.timeOf(time));
   }
 
-  /** A pitch bend, -1..1: reaches the controls marked `[midi:pitchwheel]`. */
+  /**
+   * A pitch bend, -1..1 (two semitones either way): it reaches the controls
+   * marked `[midi:pitchwheel]`, and, for a DSP that has none, moves the
+   * `freq` of the notes sounding; the next notes start bent too.
+   */
   pitchBend(value, time) {
-    const wheel = Math.round((Math.max(-1, Math.min(1, value)) + 1) * 8191.5);
+    const bend = Math.max(-1, Math.min(1, value));
+    const wheel = Math.round((bend + 1) * 8191.5);
     for (const node of this.nodes) node.pitchWheel(0, wheel, this.timeOf(time));
+    if (this.hasPitchWheel()) return;
+    this.bendCents = bend * 200;
+    const at = this.timeOf(time);
+    for (const voice of this.voices) {
+      const freq = voice.param("freq");
+      if (!freq || !voice.hz || voice.end <= at) continue;
+      freq.cancelScheduledValues(at);
+      freq.setTargetAtTime(voice.hz * 2 ** (this.bendCents / 1200), at, 0.01);
+    }
+  }
+
+  /** Whether the DSP takes the pitch wheel itself (`[midi:pitchwheel]`). */
+  hasPitchWheel() {
+    this.pitchWheelKnown ??= this.nodes.some((node) => JSON.stringify(node.getMeta?.() ?? {}).includes("pitchwheel"));
+    return this.pitchWheelKnown;
   }
 
   /**

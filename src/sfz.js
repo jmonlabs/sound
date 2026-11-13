@@ -701,6 +701,24 @@ class SfzInstrument {
   }
 
   /**
+   * A pitch bend, -1..1: two semitones either way, as MIDI has it. The notes
+   * sounding follow (their playback rate), and the next start bent.
+   *
+   * @param {number} value
+   * @param {number} [time] - seconds
+   */
+  pitchBend(value, time) {
+    this.bendCents = Math.max(-1, Math.min(1, value)) * 200;
+    const at = this.timeOf(time);
+    for (const voice of this.voices) {
+      if (voice.endsAt <= at) continue;
+      voice.source.playbackRate.cancelScheduledValues(at);
+      voice.source.playbackRate.setTargetAtTime(voice.rate * centsRatio(this.bendCents), at, 0.01);
+    }
+    return this;
+  }
+
+  /**
    * A controller move from the piece (see io's controllerEvents). Notes that
    * start later read it; notes sounding then follow it, if their regions say
    * the controller moves them (see controlPlan).
@@ -800,7 +818,7 @@ class SfzInstrument {
     // Firefox's buffer sources have no `detune`: tuning, bends and vibrato
     // all move the playback rate.
     const rate = plan.rate * centsRatio(plan.cents);
-    source.playbackRate.value = rate;
+    source.playbackRate.value = rate * centsRatio(this.bendCents ?? 0); // the pitch wheel, where it is
     if (loops) {
       source.loop = true;
       source.loopStart = loopStart / frameRate;

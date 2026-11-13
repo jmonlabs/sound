@@ -648,8 +648,15 @@ class IsonInstrument {
     return this;
   }
 
+  /** A pitch bend, -1..1 (two semitones either way): a source that has no wheel of its own bends through its detune. */
   pitchBend(value, time) {
-    for (const node of this.nodes) node.pitchBend?.(value, time);
+    const cents = Math.max(-1, Math.min(1, value)) * 200;
+    const at = time === undefined ? this.Tone.now() : this.Tone.Time(time).toSeconds();
+    for (const node of this.nodes) {
+      if (typeof node.pitchBend === "function") node.pitchBend(value, time);
+      else if (typeof node.detune?.setTargetAtTime === "function") node.detune.setTargetAtTime(cents, at, 0.01);
+      else if (typeof node.set === "function" && node.detune !== undefined) node.set({ detune: cents });
+    }
     return this;
   }
 
