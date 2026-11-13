@@ -243,6 +243,39 @@ function bankBase(bank) {
  * @returns {{node: Object, isLoadable: boolean}|null} `null` when the spec is
  *   not for a sampled instrument, which tells the caller to build it itself
  */
+/**
+ * A Tone.Sampler that takes the pitch wheel (`pitchBend`, -1..1, two
+ * semitones either way), as a SoundFont or SFZ instrument does: the voices
+ * sounding change their playback rate, and the next notes start bent.
+ * Tone's Sampler keeps its sounding voices in `_activeSources`, by MIDI note.
+ */
+function withPitchWheel(node, Tone) {
+  if (typeof node?.triggerAttack !== "function") return node;
+  let cents = 0;
+  const voices = () => [...(node._activeSources?.values() ?? [])].flat();
+  const attack = node.triggerAttack.bind(node);
+  node.triggerAttack = (notes, time, velocity) => {
+    attack(notes, time, velocity);
+    for (const voice of voices()) {
+      if (voice.unbentRate !== undefined) continue;
+      voice.unbentRate = voice.playbackRate.value;
+      if (cents) voice.playbackRate.value = voice.unbentRate * 2 ** (cents / 1200);
+    }
+    return node;
+  };
+  node.pitchBend = (value, time) => {
+    cents = Math.max(-1, Math.min(1, value)) * 200;
+    const at = time === undefined ? Tone.now() : Tone.Time(time).toSeconds();
+    for (const voice of voices()) {
+      voice.unbentRate ??= voice.playbackRate.value;
+      voice.playbackRate.cancelScheduledValues(at);
+      voice.playbackRate.setTargetAtTime(voice.unbentRate * 2 ** (cents / 1200), at, 0.01);
+    }
+    return node;
+  };
+  return node;
+}
+
 export function create(spec, Tone, { notes } = {}) {
   // Several instruments on one track, sounding together (see together.js).
   if (Array.isArray(spec) && spec.length > 0 && Tone?.Sampler) {
@@ -303,7 +336,7 @@ export function create(spec, Tone, { notes } = {}) {
         options.onload?.();
       },
     });
-    return { node, isLoadable: true };
+    return { node: withPitchWheel(node, Tone), isLoadable: true };
   }
 
   // A kit of the drum bank (see drumkits.js): the bank's engine plays it.
