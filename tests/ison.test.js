@@ -379,3 +379,15 @@ test("a control that follows the velocity is the player's once moved", () => {
   assert.equal(node.velocityControls(sampler, 1), null, "after: the wheel has it");
   assert.deepEqual(sampler.voices[0].own, {}, "and a note already sounding follows the wheel");
 });
+
+test("an array of instruments plays them together, and a release ends them all", () => {
+  const Tone = fakeTone();
+  const one = { format: "ison", version: "1.0", name: "a", sources: { fm: { type: "FMSynth" } } };
+  const two = { format: "ison", version: "1.0", name: "b", sources: { fm: { type: "FMSynth" } } };
+  const { node } = sound.create([one, two], Tone);
+  assert.equal(node.parts.length, 2);
+  assert.ok(sound.handlesVoices(node), "a host plays it like an ison");
+  node.triggerAttack("D4", 1, 0.5);
+  node.triggerRelease("D4", 2);
+  for (const part of node.parts) assert.deepEqual(part.nodes[0].played, [["on", "D4", 1, 0.5], ["off", 2]]);
+});

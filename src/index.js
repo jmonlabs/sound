@@ -73,6 +73,7 @@ import {
 import { createSfzInstrument } from "./sfz.js";
 import { createFaustInstrument, useFaust } from "./faust.js";
 import { createIsonInstrument, hasLayers, ison, isIsonSpec, performIson } from "./ison.js";
+import { createTogether } from "./together.js";
 export { dspresetToSfz, dspresetGroups } from "./dspreset.js";
 
 import {
@@ -243,6 +244,10 @@ function bankBase(bank) {
  *   not for a sampled instrument, which tells the caller to build it itself
  */
 export function create(spec, Tone, { notes } = {}) {
+  // Several instruments on one track, sounding together (see together.js).
+  if (Array.isArray(spec) && spec.length > 0 && Tone?.Sampler) {
+    return { node: createTogether(Tone, spec, { create, hooks: { shapeVoices, bendVoices, holdVoices }, notes }), isLoadable: true };
+  }
   const asked = readSpec(spec);
   if (!asked || !Tone?.Sampler) return null;
 
@@ -337,7 +342,7 @@ export async function prepare(specs) {
     const asked = readSpec(spec);
     return asked !== null && asked.kind !== "faust";
   };
-  if (!(specs || []).some(needsSamples)) return null;
+  if (!(specs || []).flat().some(needsSamples)) return null; // a track of several instruments is an array
   try {
     return await resolveSoundfontBase();
   } catch {
