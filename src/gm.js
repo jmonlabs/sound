@@ -164,7 +164,7 @@ export const BANKS = ["FluidR3_GM", "MusyngKite", "FatBoy"];
 /** Default hosts for the banks, in preference order. */
 export const CDN_ROOTS = [
   "https://raw.githubusercontent.com/jmonlabs/midi-js-soundfonts/gh-pages",
-  "https://cdn.jsdelivr.net/gh/gleitz/midi-js-soundfonts@gh-pages",
+  "https://gleitz.github.io/midi-js-soundfonts", // not jsDelivr's "@gh-pages": Tone.js turns the "@" into "%40", which is refused
 ];
 
 let activeBank = BANKS[0];

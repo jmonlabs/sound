@@ -167,7 +167,9 @@ export const GM_DRUM_KITS = Object.freeze({
 /** The General MIDI drum numbers every kit has a recording for. */
 export const GM_DRUM_NOTES = Object.freeze(Array.from({ length: 47 }, (_, i) => 35 + i));
 
-const DRUM_SAMPLES = "https://cdn.jsdelivr.net/gh/jmonlabs/sf@main/musescore/drums";
+// Not jsDelivr: Tone.js encodes each part of a sample's path, so "sf@main"
+// becomes "sf%40main", refused (400), and without the version it answers 403.
+const DRUM_SAMPLES = "https://raw.githubusercontent.com/jmonlabs/sf/main/musescore/drums";
 let drumSamples = DRUM_SAMPLES;
 
 /**
