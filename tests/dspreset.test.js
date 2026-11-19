@@ -179,6 +179,13 @@ test("the instrument's low-pass and its knob: fixed where the knob starts, or mo
   assert.match(turned, /<control>[^\n]*set_cc74=127/);
 });
 
+test("a knob given with its own range turns further than the preset: Bass Dean 5's Tone up to 8000 Hz", () => {
+  const preset = `<DecentSampler><ui><tab><labeled-knob label="Tone" minValue="100" maxValue="2000" value="2000"><binding type="effect" level="instrument" position="0" parameter="FX_FILTER_FREQUENCY"/></labeled-knob></tab></ui><groups><group><sample path="a.wav" rootNote="40"/></group></groups><effects><effect type="lowpass_4pl" frequency="22000.0"/></effects></DecentSampler>`;
+  const wider = dspresetToSfz(preset, { knobs: { Tone: { cc: 74, max: 8000 } } });
+  assert.match(wider, /<global>[^\n]*cutoff=100 cutoff_oncc74=7586/);
+  assert.match(wider, /<control>[^\n]*set_cc74=87/, "it still starts where the preset's knob does, 2000 Hz");
+});
+
 test("a filter knob read through its binding's table: Short Scale Bass's Tone at 1 is open (22 kHz), not 1 Hz", () => {
   const preset = `<DecentSampler><ui><tab><labeled-knob label="Tone" minValue="0.1" maxValue="1" value="1.0"><binding type="effect" level="instrument" position="0" parameter="FX_FILTER_FREQUENCY" translation="table" translationTable="0,33;0.5,1100;1.0001,22000"/></labeled-knob></tab></ui><groups><group><sample path="a.wav" rootNote="40"/></group></groups><effects><effect type="lowpass_1pl" frequency="21989"/></effects></DecentSampler>`;
   assert.doesNotMatch(dspresetToSfz(preset), /cutoff=/);

@@ -245,10 +245,12 @@ function peakBands(body) {
  * effect says when no knob turns it. A knob a controller turns (its own, or one
  * given by `knobs`, label → controller number: Bass Dean 5's `Tone` has none)
  * moves the cutoff from the knob's lowest frequency to its highest, evenly in
- * pitch (cents), the controller starting where the knob does.
+ * pitch (cents), the controller starting where the knob does. A knob given
+ * as `{ cc, min, max }` turns further than the preset lets it, `min` and `max`
+ * in Hz (Bass Dean 5's `Tone` stops at 2000 Hz, which dulls the attack).
  *
  * @param {string} text - the preset, without comments
- * @param {Object} [knobs] - label → controller number, for knobs with none
+ * @param {Object} [knobs] - label → controller number, or `{ cc, min, max }`, for knobs with none
  * @returns {{opcodes: Array<string>, control: Array<string>}}
  */
 function instrumentFilter(text, knobs = {}) {
@@ -275,9 +277,11 @@ function instrumentFilter(text, knobs = {}) {
     return line.at(-1)[1];
   };
   const start = knob ? frequencyAt(Math.max(0, Math.min(1, share(knob, knob.value ?? knob.max)))) : null;
-  const cc = knob ? (knob.cc ?? (knob.label ? knobs[knob.label] ?? null : null)) : null;
+  const given = knob?.label !== undefined ? knobs[knob.label] : undefined;
+  const range = typeof given === "object" && given !== null ? given : {};
+  const cc = knob ? (knob.cc ?? (typeof given === "number" ? given : range.cc ?? null)) : null;
   if (knob && cc !== null) {
-    const low = Math.max(20, frequencyAt(0)), high = Math.min(22000, frequencyAt(1));
+    const low = Math.max(20, range.min ?? frequencyAt(0)), high = Math.min(22000, range.max ?? frequencyAt(1));
     if (high > low) {
       const at = Math.log(Math.max(low, Math.min(high, start)) / low) / Math.log(high / low);
       return {
