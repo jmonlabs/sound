@@ -178,6 +178,18 @@ class Voice {
     this.param("gate")?.setValueAtTime(0, at);
     this.end = at;
   }
+
+  /**
+   * A note's own settings of the DSP's controls, `{ palm: 1 }`, from `at`.
+   * They stay until another note on this voice sets them again.
+   */
+  setParams(params, at) {
+    for (const [name, value] of Object.entries(params ?? {})) {
+      const path = this.node.getParams().find((p) => p === name || p.endsWith(`/${name}`));
+      const param = path ? this.node.parameters.get(path) : null;
+      if (param && Number.isFinite(value)) param.setValueAtTime(value, at);
+    }
+  }
 }
 
 /**
@@ -283,11 +295,16 @@ class FaustInstrument {
     return this.voices.filter((v) => v.key === key && Math.abs(v.start - startTime) < 1e-6);
   }
 
-  triggerAttack(notes, time, velocity = 1, seconds = Infinity) {
+  /**
+   * Start notes at `time`. `options.params`, a note's own settings of the
+   * DSP's controls (`{ palm: 1 }`), are set on its voice as it starts.
+   */
+  triggerAttack(notes, time, velocity = 1, seconds = Infinity, options = {}) {
     if (this.voices.length === 0) return this;
     const at = this.timeOf(time);
     for (const note of [].concat(notes)) {
       const voice = this.poly ? pickVoice(this.voices) : this.voices[0];
+      voice.setParams(options?.params, at);
       voice.hz = this.frequencyOf(note);
       voice.play(voice.hz * 2 ** ((this.bendCents ?? 0) / 1200), velocity, at, !this.poly && at < voice.end);
       voice.key = this.keyOf(note);
