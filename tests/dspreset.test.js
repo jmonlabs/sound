@@ -183,3 +183,8 @@ test("a filter knob read through its binding's table: Short Scale Bass's Tone at
   const preset = `<DecentSampler><ui><tab><labeled-knob label="Tone" minValue="0.1" maxValue="1" value="1.0"><binding type="effect" level="instrument" position="0" parameter="FX_FILTER_FREQUENCY" translation="table" translationTable="0,33;0.5,1100;1.0001,22000"/></labeled-knob></tab></ui><groups><group><sample path="a.wav" rootNote="40"/></group></groups><effects><effect type="lowpass_1pl" frequency="21989"/></effects></DecentSampler>`;
   assert.doesNotMatch(dspresetToSfz(preset), /cutoff=/);
 });
+
+test("a group's own tuning in semitones becomes a transpose", () => {
+  const sfz = dspresetToSfz(`<DecentSampler><groups><group groupTuning="-24.0"><sample path="a.wav" rootNote="48"/></group></groups></DecentSampler>`);
+  assert.match(sfz, /<group>[^\n]*transpose=-24/);
+});

@@ -54,6 +54,12 @@ function opcodes(a) {
   const out = [];
   if (a.volume !== undefined && db(a.volume) !== 0) out.push(`volume=${db(a.volume)}`);
   if (a.tuning !== undefined && parseFloat(a.tuning) !== 0) out.push(`tune=${Math.round(parseFloat(a.tuning) * 100)}`);
+  // A group's own tuning, in semitones (NFO Chamber Strings' drones: the same recordings two and three octaves down).
+  if (a.groupTuning !== undefined && parseFloat(a.groupTuning) !== 0) {
+    const semitones = parseFloat(a.groupTuning), whole = Math.round(semitones);
+    out.push(`transpose=${whole}`);
+    if (Math.abs(semitones - whole) > 0.005) out.push(`tune=${Math.round((semitones - whole) * 100)}`);
+  }
   if (a.pan !== undefined && parseFloat(a.pan) !== 0) out.push(`pan=${parseFloat(a.pan)}`);
   if (a.ampVelTrack !== undefined) out.push(`amp_veltrack=${Math.round(parseFloat(a.ampVelTrack) * 100)}`);
   if (a.loNote !== undefined) out.push(`lokey=${a.loNote}`);
