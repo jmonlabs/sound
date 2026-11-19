@@ -254,15 +254,33 @@ function instrumentFilter(text, knobs = {}) {
   const effect = effects[position];
   const type = effect.type === "lowpass_1pl" ? "lpf_1p" : effect.type === "lowpass_4pl" ? "lpf_4p" : "lpf_2p";
   const knob = controlsOf(text).find((c) => c.bindings.some((b) => b.type === "effect" && b.level === "instrument" && Number(b.position ?? 0) === position && b.parameter === "FX_FILTER_FREQUENCY"));
+  const binding = knob?.bindings.find((b) => b.type === "effect" && b.level === "instrument" && Number(b.position ?? 0) === position && b.parameter === "FX_FILTER_FREQUENCY");
+  // The frequency at a place of the knob (0..1): through the binding's table or line when it has one
+  // (Short Scale Bass: 0.1..1 to 33..22000 Hz), else the knob's own value (Bass Dean 5: 100..2000 Hz).
+  const translated = binding && (binding.translationTable || binding.translationOutputMin !== undefined || binding.translationOutputMax !== undefined);
+  const frequencyAt = (x) => {
+    if (!translated) return knob.min + x * (knob.max - knob.min);
+    const line = lineOf(knob, binding);
+    if (x <= line[0][0]) return line[0][1];
+    for (let i = 1; i < line.length; i++) {
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i];
+      if (x <= x1) return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0 || 1);
+    }
+    return line.at(-1)[1];
+  };
+  const start = knob ? frequencyAt(Math.max(0, Math.min(1, share(knob, knob.value ?? knob.max)))) : null;
   const cc = knob ? (knob.cc ?? (knob.label ? knobs[knob.label] ?? null : null)) : null;
-  if (knob && cc !== null && knob.min > 0 && knob.max > knob.min) {
-    const at = Math.log((knob.value ?? knob.max) / knob.min) / Math.log(knob.max / knob.min);
-    return {
-      opcodes: [`fil_type=${type}`, `cutoff=${round(knob.min)}`, `cutoff_oncc${cc}=${Math.round(1200 * Math.log2(knob.max / knob.min))}`],
-      control: [`set_cc${cc}=${Math.round(Math.max(0, Math.min(1, at)) * 127)}`],
-    };
+  if (knob && cc !== null) {
+    const low = Math.max(20, frequencyAt(0)), high = Math.min(22000, frequencyAt(1));
+    if (high > low) {
+      const at = Math.log(Math.max(low, Math.min(high, start)) / low) / Math.log(high / low);
+      return {
+        opcodes: [`fil_type=${type}`, `cutoff=${round(low)}`, `cutoff_oncc${cc}=${Math.round(1200 * Math.log2(high / low))}`],
+        control: [`set_cc${cc}=${Math.round(at * 127)}`],
+      };
+    }
   }
-  const frequency = parseFloat(knob?.value ?? effect.frequency ?? 22000);
+  const frequency = start ?? parseFloat(effect.frequency ?? 22000);
   return frequency < 20000 ? { opcodes: [`fil_type=${type}`, `cutoff=${round(frequency)}`], control: [] } : none;
 }
 
