@@ -291,7 +291,14 @@ export function dspresetToSfz(xml, { group } = {}) {
       for (const [key, value] of Object.entries(added)) a[key] = round(parseFloat(a[key] ?? 0) + value);
     }
     const head = opcodes(a);
-    if (a.seqMode === "round_robin" && a.seqLength) head.push(`seq_length=${a.seqLength}`);
+    // Takes in turn may be whole groups (`seqPosition` on the group: Bass Dean 5, NFO Chamber
+    // Strings): without a length, as many takes as the highest position among the groups.
+    const groupTakes = Number(a.seqLength) || Math.max(0, ...groups.map((x) => Number(x.attributes.seqPosition) || 0));
+    if (g.attributes.seqPosition !== undefined && groupTakes > 1) {
+      const k = Number(g.attributes.seqPosition);
+      if (a.seqMode === "round_robin") head.push(`seq_length=${groupTakes}`, `seq_position=${k}`);
+      else head.push(`lorand=${((k - 1) / groupTakes).toFixed(4)} hirand=${(k / groupTakes).toFixed(4)}`);
+    } else if (a.seqMode === "round_robin" && a.seqLength) head.push(`seq_length=${a.seqLength}`);
     if (Number(a.start) > 0) head.push(`offset=${a.start}`);
     const silencedBy = (a.silencedByTags ?? "").split(",").map((t) => t.trim()).find((t) => chokes[t]);
     if (silencedBy) head.push(`off_by=${chokes[silencedBy]}`, `off_mode=${a.silencingMode === "normal" ? "normal" : "fast"}`);

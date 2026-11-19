@@ -161,3 +161,12 @@ test("takes in turn: the mode from <groups>, the number of takes from each sampl
   assert.deepEqual([of("c1.wav").seq_length, of("c1.wav").seq_position, of("c2.wav").seq_position], [2, 1, 2]);
   assert.equal(of("d1.wav").seq_length, 3);
 });
+
+test("takes in turn may be whole groups: seqPosition on the group", () => {
+  const random = dspresetToSfz(`<DecentSampler><groups seqMode="true_random"><group seqPosition="1"><sample path="a1.wav" rootNote="40"/></group><group seqPosition="2"><sample path="a2.wav" rootNote="40"/></group></groups></DecentSampler>`);
+  assert.match(random, /<group>[^\n]*lorand=0\.0000 hirand=0\.5000/);
+  assert.match(random, /<group>[^\n]*lorand=0\.5000 hirand=1\.0000/);
+  const turns = dspresetToSfz(`<DecentSampler><groups seqMode="round_robin"><group seqPosition="1"><sample path="a1.wav" rootNote="40"/></group><group seqPosition="2"><sample path="a2.wav" rootNote="40"/></group></groups></DecentSampler>`);
+  assert.match(turns, /<group>[^\n]*seq_length=2 seq_position=1/);
+  assert.match(turns, /<group>[^\n]*seq_length=2 seq_position=2/);
+});
