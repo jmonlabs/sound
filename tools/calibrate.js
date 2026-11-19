@@ -22,6 +22,7 @@ import { dirname, join, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dspresetToSfz } from "../src/dspreset.js";
 import { parseSfz } from "../src/sfz-parse.js";
+import { shiftKeys } from "../src/sfz.js";
 import { avoidRecordings } from "../src/sfz.js";
 import { RATE, colourOf, decodeLater, eachAtOnce, heardAt, medianPitch } from "./measure.js";
 
@@ -63,6 +64,7 @@ for (const [name, source] of Object.entries(ison.sources ?? {})) {
   const path = onDisk(url);
   const text = readFileSync(path, "utf8");
   const { regions } = parseSfz(/\.dspreset$/i.test(path) ? dspresetToSfz(text) : text, { include: (p) => readFileSync(join(dirname(path), p), "utf8") });
+  shiftKeys(regions, source.keyShift);
   sources.push({ name, source, path, regions });
   for (const r of regions) {
     if (!r.sample) continue;

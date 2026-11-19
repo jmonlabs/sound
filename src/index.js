@@ -138,6 +138,8 @@ export function readSpec(spec) {
         ...(spec.tuning !== undefined ? { tuning: spec.tuning } : {}),
         ...(spec.gain !== undefined ? { gain: spec.gain } : {}),
         ...(spec.avoid !== undefined ? { avoid: spec.avoid } : {}),
+        ...(spec.keyShift !== undefined ? { keyShift: spec.keyShift } : {}),
+        ...(spec.knobs !== undefined ? { knobs: spec.knobs } : {}),
         ...(spec.ampVeltrack !== undefined ? { ampVeltrack: spec.ampVeltrack } : {}),
         ...(spec.monophonic ? { monophonic: spec.monophonic } : {}),
         staccato: spec.staccato,

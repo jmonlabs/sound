@@ -170,3 +170,11 @@ test("takes in turn may be whole groups: seqPosition on the group", () => {
   assert.match(turns, /<group>[^\n]*seq_length=2 seq_position=1/);
   assert.match(turns, /<group>[^\n]*seq_length=2 seq_position=2/);
 });
+
+test("the instrument's low-pass and its knob: fixed where the knob starts, or moved by a controller given by label", () => {
+  const preset = `<DecentSampler><ui><tab><labeled-knob label="Tone" minValue="100" maxValue="2000" value="2000"><binding type="effect" level="instrument" position="0" parameter="FX_FILTER_FREQUENCY"/></labeled-knob></tab></ui><groups><group><sample path="a.wav" rootNote="40"/></group></groups><effects><effect type="lowpass_4pl" frequency="22000.0"/></effects></DecentSampler>`;
+  assert.match(dspresetToSfz(preset), /<global>[^\n]*fil_type=lpf_4p cutoff=2000/);
+  const turned = dspresetToSfz(preset, { knobs: { Tone: 74 } });
+  assert.match(turned, /<global>[^\n]*cutoff=100 cutoff_oncc74=5186/);
+  assert.match(turned, /<control>[^\n]*set_cc74=127/);
+});

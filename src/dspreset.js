@@ -90,6 +90,7 @@ function controlsOf(text) {
       min: a.minValue !== undefined ? parseFloat(a.minValue) : 0,
       max: a.maxValue !== undefined ? parseFloat(a.maxValue) : 1,
       bindings: m[1] === "menu" ? [] : [...(m[4] ?? "").matchAll(/<binding\b[^>]*>/g)].map((b) => attributes(b[0])),
+      label: a.label ?? a.parameterName ?? null,
       cc: null,
     });
   }
@@ -233,6 +234,39 @@ function peakBands(body) {
 }
 
 /**
+ * The preset's low-pass filter on the whole instrument (an `<effects>` outside
+ * the groups), as SFZ opcodes: its cutoff where its knob starts, or where the
+ * effect says when no knob turns it. A knob a controller turns (its own, or one
+ * given by `knobs`, label → controller number: Bass Dean 5's `Tone` has none)
+ * moves the cutoff from the knob's lowest frequency to its highest, evenly in
+ * pitch (cents), the controller starting where the knob does.
+ *
+ * @param {string} text - the preset, without comments
+ * @param {Object} [knobs] - label → controller number, for knobs with none
+ * @returns {{opcodes: Array<string>, control: Array<string>}}
+ */
+function instrumentFilter(text, knobs = {}) {
+  const none = { opcodes: [], control: [] };
+  const outside = text.replace(/<groups\b[\s\S]*?<\/groups>/g, "").replace(/<ui\b[\s\S]*?<\/ui>/g, "");
+  const effects = [...(outside.match(/<effects\b[\s\S]*?<\/effects>/)?.[0] ?? "").matchAll(/<effect\b[^>]*>/g)].map((e) => attributes(e[0]));
+  const position = effects.findIndex((e) => /^lowpass/.test(e.type ?? ""));
+  if (position < 0) return none;
+  const effect = effects[position];
+  const type = effect.type === "lowpass_1pl" ? "lpf_1p" : effect.type === "lowpass_4pl" ? "lpf_4p" : "lpf_2p";
+  const knob = controlsOf(text).find((c) => c.bindings.some((b) => b.type === "effect" && b.level === "instrument" && Number(b.position ?? 0) === position && b.parameter === "FX_FILTER_FREQUENCY"));
+  const cc = knob ? (knob.cc ?? (knob.label ? knobs[knob.label] ?? null : null)) : null;
+  if (knob && cc !== null && knob.min > 0 && knob.max > knob.min) {
+    const at = Math.log((knob.value ?? knob.max) / knob.min) / Math.log(knob.max / knob.min);
+    return {
+      opcodes: [`fil_type=${type}`, `cutoff=${round(knob.min)}`, `cutoff_oncc${cc}=${Math.round(1200 * Math.log2(knob.max / knob.min))}`],
+      control: [`set_cc${cc}=${Math.round(Math.max(0, Math.min(1, at)) * 127)}`],
+    };
+  }
+  const frequency = parseFloat(knob?.value ?? effect.frequency ?? 22000);
+  return frequency < 20000 ? { opcodes: [`fil_type=${type}`, `cutoff=${round(frequency)}`], control: [] } : none;
+}
+
+/**
  * The groups of a preset: their attributes, their samples, their peak filters
  * and their position (what a binding names them by).
  *
@@ -261,10 +295,11 @@ export function dspresetGroups(xml) {
  *   it, the groups on at load (all of them if none is)
  * @returns {string}
  */
-export function dspresetToSfz(xml, { group } = {}) {
+export function dspresetToSfz(xml, { group, knobs = {} } = {}) {
   const text = xml.replace(/<!--[\s\S]*?-->/g, "");
   const groups = dspresetGroups(text);
   const face = interfaceOf(text, groups.length);
+  const filter = instrumentFilter(text, knobs);
   let chosen = group
     ? groups.filter((g) => g.attributes.name === group)
     : groups.filter((g) => g.attributes.enabled !== "false");
@@ -283,7 +318,11 @@ export function dspresetToSfz(xml, { group } = {}) {
   if (face.control.length) lines.push(`<control> ${face.control.join(" ")}`);
   lines.push(...face.curves);
   const instrumentVolume = face.groupsAttributes.volume !== undefined ? db(face.groupsAttributes.volume) : 0;
-  lines.push(`<global>${instrumentVolume ? ` volume=${instrumentVolume}` : ""} ${face.instrument.opcodes.join(" ")}`.trimEnd());
+  if (filter.control.length) {
+    if (lines[0]?.startsWith("<control>")) lines[0] += ` ${filter.control.join(" ")}`;
+    else lines.unshift(`<control> ${filter.control.join(" ")}`);
+  }
+  lines.push(`<global>${instrumentVolume ? ` volume=${instrumentVolume}` : ""} ${[...face.instrument.opcodes, ...filter.opcodes].join(" ")}`.trimEnd());
 
   for (const g of chosen) {
     const a = { ...inherited, ...face.instrument.static, ...face.groups[g.position].static, ...g.attributes };

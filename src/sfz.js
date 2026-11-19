@@ -82,7 +82,23 @@ export function avoidRecordings(regions, avoid = []) {
   return out;
 }
 
-export async function loadSfzFile(url, { group, tuning, gain, avoid } = {}) {
+/**
+ * Regions moved on the keyboard by `semitones`, their sound unchanged: for a
+ * preset that numbers its keys an octave or two away from the notes its
+ * recordings play (Bass Dean 5 puts its low B, B0, on key 47).
+ *
+ * @param {Array} regions
+ * @param {number} [semitones]
+ */
+export function shiftKeys(regions, semitones = 0) {
+  if (!semitones) return regions;
+  for (const r of regions) {
+    for (const key of ["lokey", "hikey", "pitch_keycenter", "key"]) if (typeof r[key] === "number") r[key] += semitones;
+  }
+  return regions;
+}
+
+export async function loadSfzFile(url, { group, knobs, tuning, gain, avoid, keyShift } = {}) {
   const absolute = new URL(url, globalThis.location?.href ?? "file:///").href;
   const texts = {};
   const fetchText = async (fileUrl) => {
@@ -91,7 +107,7 @@ export async function loadSfzFile(url, { group, tuning, gain, avoid } = {}) {
     return response.text();
   };
   const isPreset = /\.dspreset$/i.test(new URL(absolute).pathname);
-  const main = isPreset ? dspresetToSfz(await fetchText(absolute), { group }) : await fetchText(absolute);
+  const main = isPreset ? dspresetToSfz(await fetchText(absolute), { group, knobs }) : await fetchText(absolute);
   const pending = sfzIncludes(main);
   while (pending.length) {
     const path = pending.shift();
@@ -101,7 +117,7 @@ export async function loadSfzFile(url, { group, tuning, gain, avoid } = {}) {
   }
   const parsed = parseSfz(main, { include: (path) => texts[path] });
   const control = parsed.control;
-  const regions = avoidRecordings(parsed.regions, avoid);
+  const regions = shiftKeys(avoidRecordings(parsed.regions, avoid), keyShift);
   // Tables by recording (see tools/calibrate.js), a URL or the table: cents to tune it, dB to level it.
   const table = async (value) => (typeof value === "string" ? (await fetch(new URL(value, globalThis.location?.href ?? "file:///").href)).json() : (value ?? {}));
   const corrections = await table(tuning);
@@ -522,6 +538,8 @@ function seededRandom(seed) {
  *   this play the staccato file
  * @param {{fade?: number, together?: number}} [spec.monophonic] - one line:
  *   a note ends the notes started before it (see endLine)
+ * @param {Object} [spec.knobs] - a preset's knobs by label → controller number (dspresetToSfz)
+ * @param {number} [spec.keyShift] - semitones the preset's keys move (shiftKeys)
  * @param {number} [spec.ampVeltrack] - percent, how much the velocity sets
  *   the level, over the file's own `amp_veltrack`
  * @param {string|Object} [spec.tuning] - corrections in cents by recording
@@ -540,7 +558,7 @@ export function createSfzInstrument(Tone, spec) {
 }
 
 class SfzInstrument {
-  constructor(Tone, { sfz, group, tuning, gain, avoid, ampVeltrack, monophonic = null, staccato = null, staccatoUnder = STACCATO_UNDER, envelope = {}, volume = 0, controllers = {}, notes = null, start = 0 }) {
+  constructor(Tone, { sfz, group, knobs, tuning, gain, avoid, keyShift, ampVeltrack, monophonic = null, staccato = null, staccatoUnder = STACCATO_UNDER, envelope = {}, volume = 0, controllers = {}, notes = null, start = 0 }) {
     this.Tone = Tone;
     this.context = Tone.getContext();
     this.isSfz = true;
@@ -560,7 +578,7 @@ class SfzInstrument {
     // The piece's controller moves, as they arrive: number → [{ time, value 0..127 }].
     this.moves = new Map();
 
-    this.loaded = Promise.all([sfz, staccato].map((url) => (url ? loadSfzFile(url, { group, tuning, gain, avoid }) : null)))
+    this.loaded = Promise.all([sfz, staccato].map((url) => (url ? loadSfzFile(url, { group, knobs, tuning, gain, avoid, keyShift }) : null)))
       .then(async (files) => {
         // Given the track's notes, only the regions they can play are kept, and only their recordings load.
         // `ampVeltrack` (percent): how much the velocity sets the level, over what the file says. A
