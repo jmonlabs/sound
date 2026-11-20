@@ -177,6 +177,16 @@ test("with every voice busy, a note takes the one that has sounded the longest, 
   assert.deepEqual(events(chords, "gate", 0).slice(-2), [["set", 1, 4], ["set", 0, 5]], "free again by then: no dip");
 });
 
+test("two overlapping notes of one key each end at their own time", async () => {
+  const chords = await instrument({ faust: "chords.dsp", voices: 4 });
+  chords.triggerAttack("C4", 0, 0.5, 2); // as the player sends them: both attacks, then the releases in time order
+  chords.triggerAttack("C4", 1, 0.5, 3);
+  chords.triggerRelease("C4", 2);
+  chords.triggerRelease("C4", 4);
+  assert.deepEqual(events(chords, "gate", 0).at(-1), ["set", 0, 2], "the first note ends at 2");
+  assert.deepEqual(events(chords, "gate", 1).at(-1), ["set", 0, 4], "the second at 4, not at 2 (the first used to sound forever)");
+});
+
 test("a polyphonic DSP's effect is played once, after the voices; controls go where they exist", async () => {
   const room = await instrument({ faust: "room.dsp", params: { bright: 0.7, room: 0.3 } });
   assert.equal((await fake()).compiles.room_effect, 1);

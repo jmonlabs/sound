@@ -318,9 +318,12 @@ class FaustInstrument {
     const at = this.timeOf(time);
     for (const note of [].concat(notes)) {
       const key = this.keyOf(note);
-      // The latest note of that key: in a monophonic DSP, only if no other note took over.
-      const voice = this.voices
-        .filter((v) => v.key === key && v.start <= at)
+      // The note of that key meant to end now (two notes of one key can overlap: releasing the
+      // later one instead left the earlier sounding forever), else the latest note of that key.
+      // In a monophonic DSP, only if no other note took over.
+      const sounding = this.voices.filter((v) => v.key === key && v.start <= at);
+      const due = sounding.filter((v) => Math.abs(v.end - at) < 1e-3);
+      const voice = (due.length ? due : sounding)
         .reduce((latest, v) => (!latest || v.start > latest.start ? v : latest), null);
       voice?.release(at);
     }
