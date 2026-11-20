@@ -75,6 +75,23 @@ test("performIson: a long note is bowed in strokes, with vibrato on the long one
   assert.equal(notes[0].duration, 8, "the notes given are untouched");
 });
 
+test("performIson: a Faust vibrato felt per held note, none on short ones, a note's own params kept", () => {
+  const faust = { format: "ison", modes: { normal: {} }, play: { vibrato: { from: 1, params: { vibDepth: [10, 20], vibRate: 5.5 }, off: { vibDepth: 0 } } } };
+  const notes = [
+    { pitch: 69, time: 0, duration: 0.5, velocity: 0.6 },
+    { pitch: 71, time: 1, duration: 2, velocity: 0.6 },
+    { pitch: 73, time: 3, duration: 8, velocity: 0.6 },
+    { pitch: 74, time: 11, duration: 4, velocity: 0.6, params: { vibDepth: 3 } },
+  ];
+  const played = sound.performIson(faust, notes);
+  assert.deepEqual(played[0].params, { vibDepth: 0 }, "a short note: no vibrato");
+  assert.ok(played[1].params.vibDepth >= 10 && played[1].params.vibDepth <= 20);
+  assert.equal(played[1].params.vibRate, 5.5, "a plain number is kept as it is");
+  assert.ok(played[2].params.vibDepth >= 15, "a long held note leans deep");
+  assert.equal(played[3].params.vibDepth, 3, "the note's own setting wins");
+  assert.deepEqual(sound.performIson(faust, notes), played, "the same on every play");
+});
+
 test("performIson: a one-shot mode is never split, and a note's own variant and dynamics are kept", () => {
   const played = sound.performIson(violin, [
     { pitch: 69, duration: 8, time: 0, velocity: 0.6, variant: "pizzicato" },

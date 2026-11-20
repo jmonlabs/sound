@@ -66,7 +66,12 @@ export function defaultMode(ison) {
  *   With `grid`, the strokes are cut where the piece's time is a multiple of
  *   `grid` beats instead, so every voice changes bow together.
  * - `vibrato`: a stroke of `from` beats or more plays in the mode named,
- *   unless the note chose its own variant.
+ *   unless the note chose its own variant. For an instrument that makes its
+ *   vibrato itself (a Faust DSP), `params` instead: each control a range
+ *   `[min, max]`, drawn for each held stroke as a player would feel it (the
+ *   same on every play; a longer stroke leans to the deeper end, and its
+ *   vibrato comes later), and `off` (default `{}`) for the shorter strokes.
+ *   A note's own `params` win.
  * - `stroke`: the shape of a stroke, the four numbers `bow` in jmon/algo
  *   takes (attack, swell, peak, fade), as the note's `dynamics`; a note that
  *   has its own keeps it.
@@ -97,6 +102,7 @@ export function performIson(ison, notes, { tempo = 120 } = {}) {
     }
     const own = note.variant && modes[note.variant] ? note.variant : null;
     const vibrato = !own && play.vibrato?.mode && modes[play.vibrato.mode] ? play.vibrato : null;
+    const feel = !own && play.vibrato?.params ? play.vibrato : null;
     let strokes = [{ ...note }];
     if (play.bow && !modes[own ?? base]?.oneShot) {
       // A stroke lasts a bow at most, and not longer than what the recording
@@ -136,6 +142,7 @@ export function performIson(ison, notes, { tempo = 120 } = {}) {
     }
     for (const stroke of strokes) {
       if (!stroke.variant && vibrato && stroke.duration >= (vibrato.from ?? 0)) stroke.variant = vibrato.mode;
+      if (feel) stroke.params = { ...vibratoFeel(stroke, feel), ...(stroke.params ?? {}) };
       if (play.stroke && !stroke.dynamics) stroke.dynamics = strokeShape(stroke.duration, play.stroke);
       const layers = modes[stroke.variant ?? base]?.layers;
       if (Array.isArray(layers) && layers.length > 0) out.push(...layered(stroke, layers, modes, tempo));
@@ -143,6 +150,28 @@ export function performIson(ison, notes, { tempo = 120 } = {}) {
     }
   }
   return out.map((note) => early(note, modes[note?.variant ?? base], tempo));
+}
+
+/**
+ * The vibrato a player would give a stroke (see performIson, `vibrato.params`):
+ * nothing on a short one; on a held one, each control drawn in its range, by
+ * a number that only depends on the stroke's pitch and time. How long the
+ * stroke is past `from` (up to three times `from` more) moves the draw toward
+ * the top of each range: deeper, and later for a delay.
+ */
+export function vibratoFeel(stroke, { from = 0, params = {}, off = {} }) {
+  if (!(stroke.duration >= from)) return { ...off };
+  const held = Math.min(1, (stroke.duration - from) / (3 * Math.max(from, 0.5)));
+  const pitch = [].concat(stroke.pitch)[0] ?? 0;
+  const out = {};
+  Object.entries(params).forEach(([name, range], k) => {
+    if (!Array.isArray(range)) { out[name] = range; return; }
+    const seed = Math.sin(pitch * 12.9898 + (stroke.time ?? 0) * 78.233 + k * 37.719) * 43758.5453;
+    const chance = seed - Math.floor(seed);
+    const lean = 0.5 * chance + 0.5 * held;
+    out[name] = range[0] + (range[1] - range[0]) * lean;
+  });
+  return out;
 }
 
 /**
