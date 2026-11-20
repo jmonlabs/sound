@@ -187,6 +187,15 @@ test("two overlapping notes of one key each end at their own time", async () => 
   assert.deepEqual(events(chords, "gate", 1).at(-1), ["set", 0, 4], "the second at 4, not at 2 (the first used to sound forever)");
 });
 
+test("notes of one key that start together, each released as it is played, all end", async () => {
+  const chords = await instrument({ faust: "chords.dsp", voices: 4 });
+  for (let k = 0; k < 3; k++) { // the same pitch on three strings, as guitarist plays a slide of the hand
+    chords.triggerAttack("D#3", 1, 0.5, 0.2);
+    chords.triggerRelease("D#3", 1.2);
+  }
+  for (const voice of [0, 1, 2]) assert.deepEqual(events(chords, "gate", voice).at(-1), ["set", 0, 1.2], `voice ${voice} ends`);
+});
+
 test("a polyphonic DSP's effect is played once, after the voices; controls go where they exist", async () => {
   const room = await instrument({ faust: "room.dsp", params: { bright: 0.7, room: 0.3 } });
   assert.equal((await fake()).compiles.room_effect, 1);

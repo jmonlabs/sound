@@ -158,6 +158,7 @@ class Voice {
    * the DSP's envelope starts again.
    */
   play(hz, velocity, at, tied) {
+    this.released = false;
     const gate = this.param("gate");
     // The release the last note scheduled is dropped: this note takes over.
     gate?.cancelScheduledValues(at);
@@ -177,6 +178,7 @@ class Voice {
   release(at) {
     this.param("gate")?.setValueAtTime(0, at);
     this.end = at;
+    this.released = true;
   }
 
   /**
@@ -318,10 +320,12 @@ class FaustInstrument {
     const at = this.timeOf(time);
     for (const note of [].concat(notes)) {
       const key = this.keyOf(note);
-      // The note of that key meant to end now (two notes of one key can overlap: releasing the
-      // later one instead left the earlier sounding forever), else the latest note of that key.
+      // The note of that key meant to end now, not yet let go (two notes of one key can overlap,
+      // or start together on two strings: releasing the same voice twice left the other
+      // sounding forever), else the latest note of that key.
       // In a monophonic DSP, only if no other note took over.
-      const sounding = this.voices.filter((v) => v.key === key && v.start <= at);
+      const held = this.voices.filter((v) => v.key === key && v.start <= at);
+      const sounding = held.some((v) => !v.released) ? held.filter((v) => !v.released) : held;
       const due = sounding.filter((v) => Math.abs(v.end - at) < 1e-3);
       const voice = (due.length ? due : sounding)
         .reduce((latest, v) => (!latest || v.start > latest.start ? v : latest), null);
