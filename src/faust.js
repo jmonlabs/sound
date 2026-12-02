@@ -88,6 +88,23 @@ function loadCompiler(faust) {
 }
 
 /**
+ * A DSP compiled ahead of time, if there is one: `<name>.faust-cache.json`, beside
+ * the `.dsp`, is faustwasm's own table of compiled factories (see
+ * `FaustCompiler.serializeDSPFactories`). Loaded before compiling, the compiler
+ * finds the DSP in it by the hash of its name, code and options: a table made from
+ * another version of the code is not used. A big DSP takes half a minute to
+ * compile, an instant to load. Whatever goes wrong here, the DSP is compiled.
+ */
+async function preload(faust, url) {
+  try {
+    const response = await fetch(url.replace(/\.dsp$/, ".faust-cache.json"));
+    if (response.ok) await faust.FaustCompiler.deserializeDSPFactories(await response.json());
+  } catch {
+    // compiled below
+  }
+}
+
+/**
  * Compile a `.dsp` once. Each voice is an instance of it; a polyphonic DSP's
  * `effect`, if it has one, is compiled on its own, as faustwasm does.
  */
@@ -96,6 +113,7 @@ async function compile(faust, url) {
   if (!response.ok) throw new Error(`Could not load the Faust instrument ${url} (${response.status})`);
   const code = await response.text();
   const name = url.split("/").pop().replace(/\.dsp$/, "").replace(/\W/g, "_");
+  await preload(faust, url);
   const voice = await new faust.FaustMonoDspGenerator().compile(await compiler, name, code, "-ftz 2");
   if (!voice) throw new Error(`Faust could not compile ${url}`);
   const voices = declaredVoices(voice.getMeta());
