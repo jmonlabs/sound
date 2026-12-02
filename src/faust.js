@@ -97,8 +97,11 @@ function loadCompiler(faust) {
  */
 async function preload(faust, url) {
   try {
-    const response = await fetch(url.replace(/\.dsp$/, ".faust-cache.json"));
-    if (response.ok) await faust.FaustCompiler.deserializeDSPFactories(await response.json());
+    const response = await fetch(url.split(/[?#]/)[0].replace(/\.dsp$/, ".faust-cache.json"));
+    if (!response.ok) return;
+    // faustwasm forgets all its compiled factories when it holds more than ten, before it looks one up: with the table's, a page that already compiled a few DSPs would lose them. Starting from an empty map keeps them (it is only a cache).
+    faust.FaustCompiler.gFactories?.clear?.();
+    await faust.FaustCompiler.deserializeDSPFactories(await response.json());
   } catch {
     // compiled below
   }
