@@ -1,11 +1,12 @@
 /**
  * Instruments that play themselves: an ison source `{ module: url, ... }` names a JavaScript module whose `createInstrument(Tone, options)` returns the instrument, a node
  * that Tone's tracks can play (connect, triggerAttack, triggerRelease, releaseAll, dispose, and `loaded`). The module gets the source's fields, the track's notes, the
- * piece's tempo (performPiece puts it on the ison) and where faustwasm is (`faustwasm: { library, compiler }`), for a module whose sound is Faust.
+ * piece's tempo (performPiece puts it on the ison), with `faust: true` in the source, faustwasm loaded for Tone's context (`faust: { module, compiler }`) and where it is (`faustwasm: { library, compiler }`), for a
+ * module whose sound is Faust.
  *
  * Made for the bowed strings of matiere (strings/player/instrument.js): a string player reads the whole part before playing it.
  */
-import { faustEngine } from "./faust.js";
+import { faustEngine, faustFor } from "./faust.js";
 
 export function createModuleInstrument(Tone, spec, { notes, tempo } = {}) {
   const output = new Tone.Gain(1);
@@ -26,7 +27,8 @@ export function createModuleInstrument(Tone, spec, { notes, tempo } = {}) {
   node.loaded = (async () => {
     const mod = await import(/* @vite-ignore */ spec.module);
     const { module: _, ...options } = spec;
-    inner = mod.createInstrument(Tone, { ...options, notes, tempo, faustwasm: faustEngine() });
+    const faust = spec.faust ? await faustFor(Tone.getContext()) : null; // `faust: true`: faustwasm loaded for Tone's context, its nodes connect to Tone's
+    inner = mod.createInstrument(Tone, { ...options, notes, tempo, faust, faustwasm: faustEngine() });
     inner.connect(output);
     await inner.loaded;
   })();

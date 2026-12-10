@@ -86,6 +86,18 @@ async function loadLibrary(context) {
   }
 }
 
+/**
+ * faustwasm and its compiler as this package loads them for Tone's context (its
+ * nodes extend Tone's AudioWorkletNode): for a module that plays Faust itself
+ * (module.js), so its nodes connect to Tone's.
+ */
+export async function faustFor(context) {
+  library ??= loadLibrary(context);
+  const faust = await library;
+  compiler ??= loadCompiler(faust);
+  return { module: faust, compiler: await compiler };
+}
+
 function loadCompiler(faust) {
   return faust
     .instantiateFaustModuleFromFile(engine.compiler)
