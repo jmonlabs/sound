@@ -491,6 +491,12 @@ export function performPiece(piece) {
       out = { ...out, synth: spec };
       changed = true;
     }
+    if (Object.values(spec.sources ?? {}).some((source) => typeof source?.module === "string")) {
+      // An instrument that plays itself reads the whole part: it needs the tempo to place the notes in seconds (module.js).
+      spec = { ...spec, tempo };
+      out = { ...out, synth: spec };
+      changed = true;
+    }
     if (spec.play || hasLayers(spec) || Object.values(spec.modes ?? {}).some((mode) => mode?.speech)) {
       const key = Array.isArray(track.notes) ? "notes" : "events";
       out = { ...out, [key]: performIson(spec, track[key] ?? [], { tempo }) };

@@ -36,6 +36,11 @@ const ENGINE = {
 };
 let engine = ENGINE;
 
+/** Where faustwasm and its compiler are (URLs), for a module that plays Faust itself (module.js). */
+export function faustEngine() {
+  return { ...engine };
+}
+
 /** faustwasm, loaded once per page. */
 let library = null;
 /** The compiler, loaded once per page: Promise<FaustCompiler>. */

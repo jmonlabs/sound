@@ -19,6 +19,8 @@
  *     mode's node, all of them into one output at the instrument's level.
  */
 
+import { createModuleInstrument } from "./module.js";
+
 /** Whether a track's `synth` is an ison object. */
 export function isIsonSpec(spec) {
   return Boolean(spec) && typeof spec === "object" && spec.format === "ison";
@@ -381,6 +383,10 @@ class IsonInstrument {
       if (mode.group !== undefined) spec.group = mode.group; // a group of a Decent Sampler preset
       if (mode.keyswitch !== undefined) spec.keyswitch = mode.keyswitch;
       return create?.(spec, this.Tone, { notes })?.node ?? null;
+    }
+    if (typeof source.module === "string") {
+      // An instrument that plays itself (module.js): it reads the whole part, at the piece's tempo (performPiece).
+      return createModuleInstrument(this.Tone, { ...source, ...(mode.options ?? {}) }, { notes, tempo: ison.tempo });
     }
     if (typeof source.faust === "string") {
       const spec = { ...source, params: { ...(source.params ?? {}), ...paramDefaults(ison), ...(mode.params ?? {}) } };
