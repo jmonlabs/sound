@@ -25,6 +25,15 @@
  * defines `effect`, as Faust allows, the effect is one instance more, after
  * the voices are mixed.
  *
+ * A voice that is silent still computes, unless its DSP says when it sounds:
+ * an output `hbargraph("busy", 0, 1)` that falls to 0 once nothing more can
+ * come out of it. Then, while the page plays live, a voice whose note is over
+ * and that says 0 is stopped (it costs nothing), and started again at its next
+ * note. Offline renders (`jm.wav`) are not touched: there every note is
+ * scheduled before the rendering, faster than the voices could report.
+ * (2026-12-11, the piano of matiere: 16 silent voices took 23 % of a core in
+ * Firefox, 4 % stopped.)
+ *
  * Compiling a DSP with a mistake prints "Aborted(... exception catching is not
  * enabled ...)" in the console: the compiler's own noise, which stops nothing.
  */
@@ -144,6 +153,19 @@ async function compile(faust, url) {
   return { voice, voices, effect };
 }
 
+/** The address of a DSP's output `busy` (a bargraph), or null: see the top of this file. */
+export function busyAddress(meta) {
+  const find = (items) => {
+    for (const item of items ?? []) {
+      if (/bargraph$/.test(item.type ?? "") && item.label === "busy") return item.address;
+      const inner = find(item.items);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  return find(meta?.ui);
+}
+
 /**
  * How many voices a compiled DSP declares (`[nvoices:N]` in its options), or
  * 0 for a monophonic one.
@@ -183,6 +205,21 @@ class Voice {
     this.key = null;
     this.start = -Infinity;
     this.end = -Infinity;
+    this.stopped = false;
+  }
+
+  /** Start the node again if it was stopped: called as a note is scheduled, before it sounds. */
+  wake() {
+    if (!this.stopped) return;
+    this.node.start();
+    this.stopped = false;
+  }
+
+  /** What the DSP says of itself (`busy`): silent, and its last note over, it stops. */
+  heard(busy, now) {
+    if (busy >= 0.5 || this.stopped || now < this.end + 0.05 || now < this.start) return;
+    this.node.stop();
+    this.stopped = true;
   }
 
   /** One of the note controls, as the AudioParam its automation goes on. */
@@ -196,6 +233,7 @@ class Voice {
    * the DSP's envelope starts again.
    */
   play(hz, velocity, at, tied) {
+    this.wake();
     this.released = false;
     const gate = this.param("gate");
     // The release the last note scheduled is dropped: this note takes over.
@@ -273,6 +311,11 @@ class FaustInstrument {
         const node = await dsp.voice.createNode(raw);
         if (!node) throw new Error(`Faust could not start ${url}`);
         this.voices.push(new Voice(node));
+      }
+      // a voice that says when it sounds is stopped while silent, live only (offline, every note is scheduled before the rendering)
+      const busy = busyAddress(dsp.voice.getMeta());
+      if (busy && typeof raw.startRendering !== "function") {
+        for (const voice of this.voices) voice.node.setOutputParamHandler((path, value) => { if (path === busy) voice.heard(value, this.context.currentTime); });
       }
       this.effect = dsp.effect ? await dsp.effect.createNode(raw) : null;
       for (const [name, value] of Object.entries(params)) this.setControl(name, value);
