@@ -13,6 +13,10 @@
  * "[nvoices:8]";` makes it polyphonic. The DSP's `freq`, `gain` and `gate`
  * controls play the notes. A control marked `[midi:ctrl 74]` follows the
  * piece's controller 74, one marked `[midi:pitchwheel]` its pitch bend.
+ * Controller 66, unless the DSP has a control for it, is the middle pedal
+ * (sostenuto), played here: the notes whose key is down as it goes down are
+ * held until it rises. (In the voice, the memory of which keys it caught made
+ * every mode of the piano of matiere compute at each sample: 50 % more.)
  *
  * Each voice is one instance of the DSP, and each of its controls an
  * AudioParam the notes are scheduled on, sample by sample: a note can glide
@@ -235,6 +239,7 @@ class Voice {
   play(hz, velocity, at, tied) {
     this.wake();
     this.released = false;
+    this.caught = false;
     const gate = this.param("gate");
     // The release the last note scheduled is dropped: this note takes over.
     gate?.cancelScheduledValues(at);
@@ -252,6 +257,12 @@ class Voice {
   }
 
   release(at) {
+    // held by the middle pedal: the key is up, the note goes on until the pedal rises
+    if (this.caught) {
+      this.keyUp = at;
+      this.released = true;
+      return;
+    }
     this.param("gate")?.setValueAtTime(0, at);
     this.end = at;
     this.released = true;
@@ -422,10 +433,45 @@ class FaustInstrument {
     return this.triggerRelease(notes, at + seconds);
   }
 
-  /** A controller move, value 0..1: reaches the controls marked `[midi:ctrl n]`. */
+  /**
+   * A controller move, value 0..1: reaches the controls marked `[midi:ctrl n]`.
+   * Controller 66, when the DSP has no control of its own for it, is the
+   * middle pedal (sostenuto): the notes whose key is down as it goes down are
+   * held until it rises; the notes played after it are not.
+   */
   controllerChange(controller, value, time) {
     const midiValue = Math.round(Math.max(0, Math.min(1, value)) * 127);
     for (const node of this.nodes) node.ctrlChange(0, controller, midiValue, this.timeOf(time));
+    if (controller === 66 && !this.takes("ctrl 66")) this.sostenuto(value >= 0.5, this.timeOf(time));
+  }
+
+  /**
+   * The middle pedal goes down or up at `at`. Down, it catches the voices
+   * whose key is down then (a release already scheduled is taken back); up,
+   * it lets them go, each at the later of `at` and its key's release.
+   */
+  sostenuto(down, at) {
+    if (down === Boolean(this.sostenutoDown)) return;
+    this.sostenutoDown = down;
+    for (const voice of this.voices) {
+      if (down && !voice.caught && voice.start <= at && voice.end > at) {
+        voice.param("gate")?.cancelScheduledValues(Math.max(at, voice.start + RETRIGGER));
+        voice.keyUp = voice.released ? voice.end : Infinity;
+        voice.caught = true;
+        voice.released = false;
+        voice.end = Infinity;
+      } else if (!down && voice.caught) {
+        voice.caught = false;
+        if (voice.keyUp === Infinity) voice.end = Infinity;
+        else voice.release(Math.max(at, voice.keyUp));
+      }
+    }
+  }
+
+  /** Whether the DSP's metadata names `text` (a control of its own for a controller). */
+  takes(text) {
+    this.metaText ??= this.voices.length ? JSON.stringify(this.voices[0].node.getMeta?.() ?? {}) : "";
+    return this.metaText.includes(text);
   }
 
   /**
@@ -497,8 +543,10 @@ class FaustInstrument {
 
   releaseAll(time) {
     const at = this.timeOf(time);
+    this.sostenutoDown = false;
     for (const voice of this.voices) {
       voice.param("gate")?.cancelScheduledValues(at);
+      voice.caught = false;
       voice.release(at);
     }
     return this;

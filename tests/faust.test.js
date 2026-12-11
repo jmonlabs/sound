@@ -229,3 +229,20 @@ test("the voices a DSP declares are read from its options", async () => {
   assert.equal(declaredVoices({ meta: [{ options: "[midi:on][nvoices:8]" }] }), 8);
   assert.equal(declaredVoices({ meta: [{ name: "voice" }] }), 0);
 });
+
+test("the middle pedal (controller 66) holds the notes whose key is down as it goes down, and only those", async () => {
+  const chords = await instrument({ faust: "chords.dsp", voices: 4 });
+  chords.triggerAttackRelease("C3", 1, 0); // its release, already scheduled at 1, is taken back
+  chords.triggerAttack("E4", 0.2, 0.5); // live: its key comes up while the pedal is down
+  chords.controllerChange(66, 1, 0.5);
+  chords.triggerAttackRelease("G4", 0.5, 1); // played after: not held
+  chords.triggerRelease("E4", 2);
+  chords.controllerChange(66, 0, 3);
+  assert.deepEqual(events(chords, "gate", 0).slice(-2), [["cancel", 0.5], ["set", 0, 3]], "C3 sounds until the pedal rises");
+  assert.deepEqual(events(chords, "gate", 1).at(-1), ["set", 0, 3], "E4 too");
+  assert.deepEqual(events(chords, "gate", 2).at(-1), ["set", 0, 1.5], "G4 ends with its key");
+  chords.triggerAttackRelease("A4", 4, 4);
+  chords.controllerChange(66, 1, 5);
+  chords.controllerChange(66, 0, 6);
+  assert.deepEqual(events(chords, "gate", 3).at(-1), ["set", 0, 8], "a key still down at the rise ends with its key");
+});
