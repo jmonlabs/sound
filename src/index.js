@@ -71,7 +71,7 @@ import {
 } from "./soundfont.js";
 
 import { createSfzInstrument } from "./sfz.js";
-import { createFaustInstrument, useFaust } from "./faust.js";
+import { createFaustEffect, createFaustInstrument, useFaust } from "./faust.js";
 import { createIsonInstrument, hasLayers, ison, isIsonSpec, performIson } from "./ison.js";
 import { createTogether } from "./together.js";
 export { dspresetToSfz, dspresetGroups } from "./dspreset.js";
@@ -562,6 +562,8 @@ export const sound = {
 
   // Instruments written in Faust: where its compiler is, if not here.
   useFaust,
+  // A Faust effect as an audioGraph node (type "FaustEffect").
+  createFaustEffect,
 
   // General MIDI.
   GM_INSTRUMENTS,

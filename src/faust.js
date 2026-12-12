@@ -282,6 +282,73 @@ class Voice {
 }
 
 /**
+ * A Faust effect as an audioGraph node (2026-12-11, for the rooms of matiere): the
+ * `process` of a `.dsp` that takes a signal in and gives one out, wired as any
+ * node of the graph. Until the DSP is compiled the node lets the sound through
+ * (`loaded` resolves when it is in the path), so a piece waits for it as for a
+ * Faust instrument. `params` sets the DSP's controls by name.
+ *
+ *     { id: "room", type: "FaustEffect", options: { faust: "/matiere/parts/room/build/vienna-theatre.dsp", params: { wet: -3 } }, target: "destination" }
+ */
+export function createFaustEffect(Tone, spec) {
+  class FaustEffect extends Tone.ToneAudioNode {
+    constructor({ faust: url, params = {} }) {
+      super();
+      this.isFaust = true;
+      this.context = Tone.getContext();
+      this.input = new Tone.Gain(1);
+      this.output = new Tone.Gain(1);
+      // two channels in: a mono source reaches both sides
+      this.input.channelCount = 2;
+      this.input.channelCountMode = "explicit";
+      this.input.channelInterpretation = "speakers";
+      this.input.connect(this.output);
+      this.node = null;
+      this.gone = false;
+      this.loaded = (async () => {
+        library ??= loadLibrary(this.context);
+        const faust = await library;
+        compiler ??= loadCompiler(faust);
+        if (!compiled.has(url)) compiled.set(url, compile(faust, url));
+        const dsp = await compiled.get(url);
+        if (this.gone) return;
+        const node = await dsp.voice.createNode(this.context.rawContext);
+        if (!node) throw new Error(`Faust could not start ${url}`);
+        this.node = node;
+        this.setControls(params);
+        this.input.disconnect(this.output);
+        Tone.connect(this.input, node);
+        Tone.connect(node, this.output);
+      })();
+    }
+
+    get name() {
+      return "FaustEffect";
+    }
+
+    /** Set the DSP's controls by name (or path); one that does not exist is ignored. */
+    setControls(values) {
+      if (!this.node) return this;
+      for (const [name, value] of Object.entries(values)) {
+        const path = this.node.getParams().find((p) => p === name || p.endsWith(`/${name}`));
+        if (path) this.node.setParamValue(path, value);
+      }
+      return this;
+    }
+
+    dispose() {
+      this.gone = true;
+      super.dispose();
+      this.input.dispose();
+      this.output.dispose();
+      try { this.node?.disconnect(); this.node?.destroy?.(); } catch { /* already gone */ }
+      return this;
+    }
+  }
+  return new FaustEffect(spec);
+}
+
+/**
  * Build the instrument a `{ faust }` spec asks for.
  *
  * @param {Object} Tone
