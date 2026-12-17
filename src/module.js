@@ -22,6 +22,8 @@ export function createModuleInstrument(Tone, spec, { notes, tempo } = {}) {
     triggerRelease(...args) { inner?.triggerRelease?.(...args); return node; },
     triggerAttackRelease(...args) { inner?.triggerAttackRelease?.(...args); return node; },
     releaseAll() { inner?.releaseAll?.(); return node; },
+    controllerChange(...args) { inner?.controllerChange?.(...args); return node; }, // the keyboard's knobs, wheels and pedal (the REPL), for a module that plays from the keys
+    pitchBend(...args) { inner?.pitchBend?.(...args); return node; },
     dispose() { inner?.dispose?.(); output.dispose(); return node; },
   };
   node.loaded = (async () => {
